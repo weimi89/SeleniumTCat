@@ -180,7 +180,7 @@ else
         echo "  macOS: brew install python3"
         exit 1
     else
-        print_error "請手動安裝 Python 3.8+"
+        print_error "請手動安裝 Python 3.10～3.14"
         echo "  Ubuntu/Debian: sudo apt install python3 python3-pip"
         echo "  CentOS/RHEL: sudo yum install python3 python3-pip"
         exit 1

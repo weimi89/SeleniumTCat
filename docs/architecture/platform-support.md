@@ -7,7 +7,7 @@ SeleniumTCat 採用 **"一次編寫，處處執行"** 的設計理念，透過�
 ```mermaid
 graph TB
     subgraph "統一 API 層"
-        UnifiedAPI[統一程式介面<br/>Python 3.9+]
+        UnifiedAPI[統一程式介面<br/>Python 3.10～3.14]
     end
 
     subgraph "適配層"
@@ -63,7 +63,7 @@ graph TB
 
 | 特性 | Windows | macOS | Linux |
 |-----|---------|-------|-------|
-| **Python 版本** | 3.9+ | 3.9+ | 3.9+ |
+| **Python 版本** | 3.10～3.14 | 3.10～3.14 | 3.10～3.14 |
 | **Chrome 瀏覽器** | Chrome.exe | Google Chrome.app | google-chrome |
 | **執行腳本** | .cmd + .ps1 | .sh | .sh |
 | **字元編碼** | UTF-8/CP950 | UTF-8 | UTF-8 |
@@ -487,7 +487,7 @@ echo 🚀 SeleniumTCat 自動安裝程式
 REM 檢查 Python
 python --version >nul 2>&1
 if errorlevel 1 (
-    echo ❌ 請先安裝 Python 3.9 或更高版本
+    echo ❌ 請先安裝 Python 3.10～3.14
     pause
     exit /b 1
 )
@@ -512,7 +512,7 @@ echo "🚀 SeleniumTCat 自動安裝程式"
 
 # 檢查 Python
 if ! command -v python3 &> /dev/null; then
-    echo "❌ 請先安裝 Python 3.9 或更高版本"
+    echo "❌ 請先安裝 Python 3.10～3.14"
     exit 1
 fi
 
@@ -537,8 +537,8 @@ def check_system_requirements():
 
     # Python 版本檢查
     python_version = platform.python_version()
-    if python_version < "3.9":
-        requirements.append(f"Python 3.9+ (目前: {python_version})")
+    if sys.version_info < (3, 10):
+        requirements.append(f"Python 3.10+ (目前: {python_version})")
 
     # Chrome 瀏覽器檢查
     chrome_path = PlatformDetector.get_chrome_path()

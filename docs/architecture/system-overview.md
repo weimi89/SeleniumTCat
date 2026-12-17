@@ -113,7 +113,7 @@ graph TB
 ## 技術棧說明
 
 ### 核心技術
-- **Python 3.9+**：主要開發語言
+- **Python 3.10～3.14**：主要開發語言
 - **Selenium WebDriver**：網頁自動化框架
 - **Chrome WebDriver**：瀏覽器驅動程式
 
@@ -165,7 +165,7 @@ dev-dependencies = []
 ## 系統需求
 
 ### 環境需求
-- Python 3.9 或更高版本
+- Python 3.10～3.14
 - Google Chrome 瀏覽器
 - uv 套件管理工具
 
@@ -179,7 +179,7 @@ dev-dependencies = []
 dependencies = [
     "selenium>=4.15.0",
     "webdriver-manager>=4.0.1",
-    "ddddocr==1.4.7",
+    "ddddocr>=1.5.6",
     "python-dotenv>=1.0.0",
     "requests>=2.31.0",
     # ... 其他依賴

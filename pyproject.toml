@@ -2,18 +2,19 @@
 name = "takkyubin-scraper"
 version = "1.0.0"
 description = "黑貓宅急便自動下載工具"
-requires-python = ">=3.9"
+requires-python = ">=3.10,<3.15"
 dependencies = [
     "selenium>=4.15.0",
     "webdriver-manager>=4.0.1",
     "requests>=2.31.0",
-    "beautifulsoup4>=4.12.2",
     "openpyxl>=3.1.2",
     "python-dotenv>=1.0.0",
     "ddddocr>=1.5.6",
-    "onnxruntime>=1.16.0",
+    # 1.24 起宣告支援 Python 3.10 但沒有提供安裝包，未設上限會在 Ubuntu 22.04 安裝失敗
+    "onnxruntime>=1.16.0,<1.24; python_version < '3.11'",
+    "onnxruntime>=1.16.0; python_version >= '3.11'",
     "pillow>=10.0.0",
-    "numpy>=1.26.0,<2.0.0",
+    "numpy>=1.26.0",
 ]
 
 [dependency-groups]

@@ -60,7 +60,7 @@ PYTHONPATH=$(pwd) uv run python -u src/scrapers/payment_scraper.py --headless --
 
 - **Chromium Browser** - 瀏覽器引擎（推薦使用 Chromium 而非 Chrome）
 - **ChromeDriver** - Selenium WebDriver
-- **Python 3.8+** - 程式執行環境
+- **Python 3.10～3.14** - 程式執行環境
 - **UV** - Python 套件管理器
 - **Git** - 版本控制（選用）
 

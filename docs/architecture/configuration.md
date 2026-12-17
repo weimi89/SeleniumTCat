@@ -170,7 +170,7 @@ class BaseScraper:
 name = "takkyubin-scraper"
 version = "1.0.0"
 description = "黑貓宅急便自動下載工具"
-requires-python = ">=3.9"
+requires-python = ">=3.10,<3.15"
 ```
 
 #### 3.2 依賴管理
@@ -179,13 +179,13 @@ dependencies = [
     "selenium>=4.15.0",
     "webdriver-manager>=4.0.1",
     "requests>=2.31.0",
-    "beautifulsoup4>=4.12.2",
     "openpyxl>=3.1.2",
     "python-dotenv>=1.0.0",
-    "ddddocr==1.4.7",
-    "onnxruntime>=1.16.0",
-    "pillow<10.0.0",
-    "numpy>=1.26.0,<2.0.0",
+    "ddddocr>=1.5.6",
+    "onnxruntime>=1.16.0,<1.24; python_version < '3.11'",
+    "onnxruntime>=1.16.0; python_version >= '3.11'",
+    "pillow>=10.0.0",
+    "numpy>=1.26.0",
 ]
 ```
 

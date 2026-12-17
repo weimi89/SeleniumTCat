@@ -3,7 +3,7 @@
 ## 開發環境需求
 
 ### 系統需求
-- **Python**: 3.9 或更高版本
+- **Python**: 3.10～3.14
 - **作業系統**: Windows 10+, macOS 10.15+, Ubuntu 18.04+
 - **記憶體**: 建議 4GB 以上
 - **硬碟空間**: 500MB 以上
@@ -236,7 +236,7 @@ SeleniumTCat/
 - 使用 **Black** 進行程式碼格式化
 - 使用 **isort** 整理 import
 - 遵循 **PEP 8** 風格指南
-- 使用 **Type Hints** (Python 3.9+)
+- 使用 **Type Hints** (Python 3.10～3.14)
 
 ```python
 # 好的例子

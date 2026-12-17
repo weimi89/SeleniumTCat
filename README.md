@@ -636,7 +636,6 @@ python -u src\utils\debug_captcha.py
 - `ddddocr` - 驗證碼識別
 - `webdriver-manager` - Chrome WebDriver 自動管理
 - `python-dotenv` - 環境變數管理
-- `beautifulsoup4` - HTML 解析工具
 - `openpyxl` - Excel 檔案處理
 - `requests` - HTTP 請求處理
 
