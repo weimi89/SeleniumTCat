@@ -36,6 +36,9 @@ class PaymentScraper(BaseScraper):
     DOWNLOAD_DIR_ENV_KEY = "PAYMENT_DOWNLOAD_WORK_DIR"
     DOWNLOAD_OK_DIR_ENV_KEY = "PAYMENT_DOWNLOAD_OK_DIR"
 
+    # 尾碼 99 的帳號沒有客樂得對帳單服務
+    UNSUPPORTED_USERNAME_SUFFIXES = ("99",)
+
     def __init__(self, username, password, headless=None, period_number=1, quiet_init=False, shared_driver=None):
         # 呼叫父類建構子
         super().__init__(username, password, headless, shared_driver=shared_driver)

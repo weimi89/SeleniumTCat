@@ -221,8 +221,16 @@ class MultiAccountManager:
         scraper_class_name = scraper_class.__name__
         self.current_function_name = self.SCRAPER_NAMES.get(scraper_class_name, scraper_class_name)
 
-        accounts = self.get_enabled_accounts()
+        enabled_accounts = self.get_enabled_accounts()
+        accounts = [acc for acc in enabled_accounts if scraper_class.supports_account(acc["username"])]
+        unsupported = [acc["username"] for acc in enabled_accounts if acc not in accounts]
         results = []
+
+        if unsupported:
+            safe_print(f"⏭️ 以下帳號沒有【{self.current_function_name}】服務，不執行: {', '.join(unsupported)}")
+            if not accounts:
+                safe_print("ℹ️ 沒有需要執行的帳號")
+                return results
 
         # 顯示全域設定（只顯示一次）
         if headless_override is not None:

@@ -47,6 +47,9 @@ class BaseScraper:
     # 網站連線中斷時，每次重試前的等待秒數；間隔太短會持續撞上網站的連線限制
     SITE_RETRY_DELAYS = (5, 15, 30)
 
+    # 沒有此項服務的帳號尾碼；符合的帳號在批次執行時直接排除，不登入
+    UNSUPPORTED_USERNAME_SUFFIXES = ()
+
     # 子類別必須覆寫此類別變數，指定環境變數名稱
     DOWNLOAD_DIR_ENV_KEY = None
     # 子類別必須覆寫此類別變數，指定已完成下載目錄的環境變數名稱
@@ -141,6 +144,11 @@ class BaseScraper:
                 return True
 
         return False
+
+    @classmethod
+    def supports_account(cls, username):
+        """該帳號是否有此項服務"""
+        return not str(username).strip().endswith(tuple(cls.UNSUPPORTED_USERNAME_SUFFIXES))
 
     # ==================== 開啟網頁 ====================
 
