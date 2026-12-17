@@ -8,7 +8,7 @@ import time
 # 導入共用模組
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 from src.utils.windows_encoding_utils import safe_print, check_pythonunbuffered
-from src.core.base_scraper import BaseScraper
+from src.core.base_scraper import BaseScraper, SiteConnectionError
 from src.core.multi_account_manager import MultiAccountManager
 
 # 檢查環境變數
@@ -123,7 +123,7 @@ class UnpaidScraper(BaseScraper):
                     try:
                         # 回到合約客戶專區首頁
                         home_url = "https://www.takkyubin.com.tw/YMTContract/default.aspx"
-                        self.driver.get(home_url)
+                        self.open_page(home_url)
                         self.smart_wait_for_url_change(timeout=5)
 
                         # 檢查是否需要重新登入
@@ -131,9 +131,13 @@ class UnpaidScraper(BaseScraper):
                             safe_print("🔑 需要重新登入...")
                             self.login()
                             self.smart_wait_for_url_change(timeout=10)
+                    except SiteConnectionError:
+                        raise
                     except Exception as reset_e:
                         safe_print(f"❌ 重置會話失敗: {reset_e}")
 
+            except SiteConnectionError:
+                raise
             except Exception as e:
                 error_str = str(e)
                 connection_keywords = [
@@ -176,7 +180,7 @@ class UnpaidScraper(BaseScraper):
                         print(f"      重試 {retry}/{max_retries}...")
 
                     try:
-                        self.driver.get(full_url)
+                        self.open_page(full_url)
                         # 短暫等待以檢測 alert（保留此處固定等待，因 alert 檢測需要）
                         time.sleep(0.5)
 
@@ -204,7 +208,7 @@ class UnpaidScraper(BaseScraper):
                             if self._handle_session_timeout():
                                 print("   ✅ 重新登入成功，重試導航...")
                                 # 重新嘗試當前 URL
-                                self.driver.get(full_url)
+                                self.open_page(full_url)
                                 # 智慧等待頁面完全載入
                                 self.smart_wait(
                                     lambda d: d.execute_script("return document.readyState") == "complete",
@@ -230,6 +234,8 @@ class UnpaidScraper(BaseScraper):
                         else:
                             break  # 跳出重試循環，嘗試下一個 URL
 
+                    except SiteConnectionError:
+                        raise
                     except Exception as e:
                         error_str = str(e)
                         print(f"   ❌ URL 導航失敗 (嘗試 {retry + 1}): {e}")
@@ -259,6 +265,8 @@ class UnpaidScraper(BaseScraper):
             print("   ❌ 所有直接 URL 嘗試都失敗")
             return False
 
+        except SiteConnectionError:
+            raise
         except Exception as e:
             error_str = str(e)
             # 連線錯誤向上拋出
@@ -470,6 +478,8 @@ class UnpaidScraper(BaseScraper):
 
             return downloaded_files, days_details
 
+        except SiteConnectionError:
+            raise
         except Exception as e:
             safe_print(f"❌ 搜尋和下載失敗: {e}")
             return downloaded_files, days_details
@@ -509,7 +519,7 @@ class UnpaidScraper(BaseScraper):
                     # 重新載入頁面
                     transaction_url = "https://www.takkyubin.com.tw/YMTContract/aspx/RedirectFunc.aspx?FuncNo=167"
                     old_url = self.driver.current_url
-                    self.driver.get(transaction_url)
+                    self.open_page(transaction_url)
                     self.smart_wait_for_url_change(old_url, timeout=5)
 
                 # 記錄下載前的檔案
@@ -569,6 +579,8 @@ class UnpaidScraper(BaseScraper):
                         days_info["error"] = "下載超時"
                         return days_info
 
+            except SiteConnectionError:
+                raise
             except Exception as e:
                 if retry < max_retries - 1:
                     safe_print(f"⚠️ 下載異常 (第 {retry + 1} 次): {e}")

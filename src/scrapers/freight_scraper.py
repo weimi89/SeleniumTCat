@@ -8,7 +8,7 @@ import time
 # 導入共用模組
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 from src.utils.windows_encoding_utils import safe_print, check_pythonunbuffered
-from src.core.base_scraper import BaseScraper
+from src.core.base_scraper import BaseScraper, SiteConnectionError
 from src.core.multi_account_manager import MultiAccountManager
 
 # 檢查環境變數
@@ -138,7 +138,7 @@ class FreightScraper(BaseScraper):
                     try:
                         # 回到合約客戶專區首頁
                         home_url = "https://www.takkyubin.com.tw/YMTContract/default.aspx"
-                        self.driver.get(home_url)
+                        self.open_page(home_url)
                         self.smart_wait_for_url_change(timeout=5)
 
                         # 檢查是否需要重新登入
@@ -146,9 +146,13 @@ class FreightScraper(BaseScraper):
                             safe_print("🔑 需要重新登入...")
                             self.login()
                             self.smart_wait_for_url_change(timeout=10)
+                    except SiteConnectionError:
+                        raise
                     except Exception as reset_e:
                         safe_print(f"❌ 重置會話失敗: {reset_e}")
 
+            except SiteConnectionError:
+                raise
             except Exception as e:
                 error_str = str(e)
                 connection_keywords = [
@@ -191,7 +195,7 @@ class FreightScraper(BaseScraper):
                         print(f"      重試 {retry}/{max_retries}...")
 
                     try:
-                        self.driver.get(full_url)
+                        self.open_page(full_url)
                         # 短暫等待以檢測 alert（保留此處固定等待，因 alert 檢測需要）
                         time.sleep(0.5)
 
@@ -219,7 +223,7 @@ class FreightScraper(BaseScraper):
                             if self._handle_session_timeout():
                                 print("   ✅ 重新登入成功，重試導航...")
                                 # 重新嘗試當前 URL
-                                self.driver.get(full_url)
+                                self.open_page(full_url)
                                 self.smart_wait(1)  # 等待頁面穩定
                             else:
                                 print("   ❌ 重新登入失敗")
@@ -240,6 +244,8 @@ class FreightScraper(BaseScraper):
                         else:
                             break  # 跳出重試循環，嘗試下一個 URL
 
+                    except SiteConnectionError:
+                        raise
                     except Exception as e:
                         error_str = str(e)
                         print(f"   ❌ URL 導航失敗 (嘗試 {retry + 1}): {e}")
@@ -269,6 +275,8 @@ class FreightScraper(BaseScraper):
             print("   ❌ 所有直接 URL 嘗試都失敗")
             return False
 
+        except SiteConnectionError:
+            raise
         except Exception as e:
             error_str = str(e)
             # 連線錯誤向上拋出

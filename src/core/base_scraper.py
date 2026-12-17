@@ -7,6 +7,7 @@
 """
 
 import os
+import re
 import time
 from datetime import datetime
 from pathlib import Path
@@ -25,9 +26,26 @@ from selenium.common.exceptions import (
 from .browser_utils import init_chrome_browser, cleanup_temp_user_data_dirs, _cleanup_headless_chrome, check_browser_health
 from ..utils.windows_encoding_utils import safe_print
 
+# Chrome 回報的網路層錯誤：網站沒有回應或中途切斷，與帳號、頁面內容無關，換網址或重新登入都無效
+SITE_CONNECTION_ERROR_PATTERN = re.compile(
+    r"net::(ERR_(?:CONNECTION_\w+|TIMED_OUT|EMPTY_RESPONSE|NAME_NOT_RESOLVED|ADDRESS_UNREACHABLE"
+    r"|INTERNET_DISCONNECTED|NETWORK_CHANGED|NETWORK_IO_SUSPENDED|SSL_PROTOCOL_ERROR|HTTP2_PROTOCOL_ERROR))"
+)
+
+
+class SiteConnectionError(Exception):
+    """
+    黑貓網站連線中斷，且 open_page() 的重試已用盡。
+
+    各層的 except Exception 之前必須先放行此例外；被吞掉會變成每個備用網址、每一輪導航都再重試一次。
+    """
+
 
 class BaseScraper:
     """黑貓宅急便基礎抓取器類別"""
+
+    # 網站連線中斷時，每次重試前的等待秒數；間隔太短會持續撞上網站的連線限制
+    SITE_RETRY_DELAYS = (5, 15, 30)
 
     # 子類別必須覆寫此類別變數，指定環境變數名稱
     DOWNLOAD_DIR_ENV_KEY = None
@@ -123,6 +141,38 @@ class BaseScraper:
                 return True
 
         return False
+
+    # ==================== 開啟網頁 ====================
+
+    def open_page(self, url):
+        """
+        開啟網頁，網站連線中斷時依 SITE_RETRY_DELAYS 等待後重試
+
+        Raises:
+            SiteConnectionError: 重試用盡仍無法連線
+            WebDriverException: 其他瀏覽器錯誤，原樣拋出
+        """
+        total_attempts = len(self.SITE_RETRY_DELAYS) + 1
+
+        for attempt in range(1, total_attempts + 1):
+            try:
+                self.driver.get(url)
+                return
+            except WebDriverException as e:
+                match = SITE_CONNECTION_ERROR_PATTERN.search(str(e))
+                if not match:
+                    raise
+                error_code = match.group(1)
+
+            if attempt < total_attempts:
+                delay = self.SITE_RETRY_DELAYS[attempt - 1]
+                safe_print(
+                    f"🌐 黑貓網站連線中斷 ({error_code})，{delay} 秒後重試 ({attempt}/{total_attempts - 1})..."
+                )
+                time.sleep(delay)
+
+        safe_print(f"❌ 黑貓網站連線中斷 ({error_code})，已嘗試 {total_attempts} 次，停止處理此帳號")
+        raise SiteConnectionError(f"黑貓網站連線中斷 ({error_code})，請稍後再執行")
 
     # ==================== 智慧等待方法 ====================
     # 以下方法用於替代固定 time.sleep()，提升執行效率
@@ -387,7 +437,7 @@ class BaseScraper:
             safe_print(f"🔄 第 {attempt}/{max_attempts} 次登入嘗試")
 
             # 前往登入頁面
-            self.driver.get(self.url)
+            self.open_page(self.url)
             # 智慧等待登入表單載入完成
             self.smart_wait_for_element(By.ID, "txtUserID", timeout=10, visible=True)
             safe_print("✅ 登入頁面載入完成")
@@ -777,7 +827,7 @@ class BaseScraper:
 
         try:
             self.driver.delete_all_cookies()
-            self.driver.get(self.url)
+            self.open_page(self.url)
             self.smart_wait_for_element(By.ID, "txtUserID", timeout=10, visible=True)
             safe_print(f"♻️ 已重置瀏覽器，準備切換至帳號: {username}")
         except (WebDriverException, InvalidSessionIdException, NoSuchWindowException) as e:
@@ -1114,7 +1164,7 @@ class BaseScraper:
             for login_url in login_urls:
                 try:
                     safe_print(f"   嘗試登入 URL: {login_url}")
-                    self.driver.get(login_url)
+                    self.open_page(login_url)
                     self.smart_wait_for_url_change(timeout=5)
 
                     current_url = self.driver.current_url
@@ -1146,6 +1196,8 @@ class BaseScraper:
                         safe_print("   ❌ 未能到達登入頁面")
                         continue
 
+                except SiteConnectionError:
+                    raise
                 except Exception as url_e:
                     safe_print(f"   ❌ 嘗試登入 URL 失敗: {url_e}")
                     continue
@@ -1162,7 +1214,7 @@ class BaseScraper:
 
                     # 回到首頁
                     old_url = self.driver.current_url
-                    self.driver.get("https://www.takkyubin.com.tw/YMTContract/")
+                    self.open_page("https://www.takkyubin.com.tw/YMTContract/")
                     self.smart_wait_for_url_change(old_url, timeout=5)
 
                     # 再次嘗試登入
@@ -1171,11 +1223,15 @@ class BaseScraper:
                         safe_print("✅ 重新初始化後登入成功")
                         return True
 
+                except SiteConnectionError:
+                    raise
                 except Exception as reinit_e:
                     safe_print(f"❌ 重新初始化失敗: {reinit_e}")
 
             return False
 
+        except SiteConnectionError:
+            raise
         except Exception as e:
             safe_print(f"❌ 處理會話超時時發生錯誤: {e}")
             return False

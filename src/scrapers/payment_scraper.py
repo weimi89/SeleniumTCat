@@ -8,7 +8,7 @@ import time
 # 導入共用模組
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 from src.utils.windows_encoding_utils import safe_print, check_pythonunbuffered
-from src.core.base_scraper import BaseScraper
+from src.core.base_scraper import BaseScraper, SiteConnectionError
 from src.core.multi_account_manager import MultiAccountManager
 
 # 檢查環境變數
@@ -123,7 +123,7 @@ class PaymentScraper(BaseScraper):
                     try:
                         # 回到合約客戶專區首頁
                         home_url = "https://www.takkyubin.com.tw/YMTContract/default.aspx"
-                        self.driver.get(home_url)
+                        self.open_page(home_url)
                         time.sleep(3)
 
                         # 檢查是否需要重新登入
@@ -131,9 +131,13 @@ class PaymentScraper(BaseScraper):
                             safe_print("🔑 需要重新登入...")
                             self.login()
                             time.sleep(3)
+                    except SiteConnectionError:
+                        raise
                     except Exception as reset_e:
                         safe_print(f"❌ 重置會話失敗: {reset_e}")
 
+            except SiteConnectionError:
+                raise
             except Exception as e:
                 error_str = str(e)
                 # 檢測 Chrome 連線已中斷，直接向上拋出讓外層重試
@@ -479,7 +483,7 @@ class PaymentScraper(BaseScraper):
                     print(f"      重試 {retry}/{max_retries}...")
 
                 try:
-                    self.driver.get(url)
+                    self.open_page(url)
                     time.sleep(2)  # 短暫等待以檢測 alert
 
                     # 處理可能的 alert 彈窗
@@ -508,7 +512,7 @@ class PaymentScraper(BaseScraper):
                         if self._handle_session_timeout():
                             print("   ✅ 重新登入成功，重試導航...")
                             # 重新嘗試當前 URL
-                            self.driver.get(url)
+                            self.open_page(url)
                             time.sleep(3)
                             current_url = self.driver.current_url
                             page_source = self.driver.page_source
@@ -547,6 +551,8 @@ class PaymentScraper(BaseScraper):
                     else:
                         break  # 跳出重試循環，嘗試下一個 URL
 
+                except SiteConnectionError:
+                    raise
                 except Exception as url_e:
                     error_str = str(url_e)
                     print(f"   ❌ URL 導航失敗 (嘗試 {retry + 1}): {url_e}")
@@ -616,7 +622,11 @@ class PaymentScraper(BaseScraper):
                     options = select_obj.options
 
                     # 只有一期時選單也只有一個選項，仍是有效期數；是否為「無資料」由下方 valid_options 過濾判定
-                    if options:
+                    if not options:
+                        safe_print("   ℹ️ 結算區間選單沒有任何選項，該帳號沒有可下載的資料")
+                        self.current_settlement_period = None
+                        return "NO_DATA_AVAILABLE"
+                    else:
                         print(f"   檢查選單: {select_name} (id: {select_id}) - {len(options)} 個選項")
 
                         # 顯示前幾個和最後幾個選項
@@ -694,11 +704,11 @@ class PaymentScraper(BaseScraper):
                     print(f"   處理選單 {i} 失敗: {e}")
                     continue
 
+            # 走到這裡代表選單不存在或讀取失敗，不可當成「無資料」，否則會漏抓卻回報成功
             if not selected_period:
-                safe_print("⚠️ 未能找到任何有效的結算期間選項")
-                safe_print("⏭️ 該帳號沒有可下載的資料，跳過")
+                safe_print("❌ 頁面上讀不到結算區間選單")
                 self.current_settlement_period = None
-                return "NO_DATA_AVAILABLE"
+                return False
 
             return selected_period
 
@@ -1157,8 +1167,7 @@ class PaymentScraper(BaseScraper):
                 }
             elif not periods_success:
                 safe_print(f"⚠️ 帳號 {self.username} 未能獲取結算期間資訊")
-                safe_print("⏭️ 無法確定資料可用性，跳過此帳號")
-                return {"success": True, "username": self.username, "message": "未能獲取結算期間資訊", "downloads": []}
+                return {"success": False, "username": self.username, "error": "未能讀取結算區間", "downloads": []}
             else:
                 # 5. 逐一下載每期的貨到付款匯款明細表
                 safe_print(f"🎯 開始下載 {len(self.periods_to_download)} 期資料...")

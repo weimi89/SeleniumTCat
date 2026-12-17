@@ -440,8 +440,8 @@ class MultiAccountManager:
                 download_count = len(result["downloads"])
                 duration_minutes = result.get("duration_minutes", 0)
 
-                if result.get("message") == "無資料可下載":
-                    safe_print(f"   🔸 {username}: 無資料可下載 (執行時間: {duration_minutes:.2f} 分鐘)")
+                if not download_count and result.get("message"):
+                    safe_print(f"   🔸 {username}: {result['message']} (執行時間: {duration_minutes:.2f} 分鐘)")
                 else:
                     safe_print(
                         f"   🔸 {username}: 成功下載 {download_count} 個檔案 (執行時間: {duration_minutes:.2f} 分鐘)"
