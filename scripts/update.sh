@@ -78,8 +78,15 @@ if ! git diff-index --quiet HEAD --; then
     fi
 
     print_step "儲存當前變更到暫存區..."
-    git stash push -m "Auto-stash before update $(date '+%Y-%m-%d %H:%M:%S')"
-    print_info "變更已暫存"
+    # 只還原這次自己存的那一筆；清單裡可能留有過去更新沒還原成功的同名暫存，誤還原會造成衝突
+    STASHED_THIS_RUN=false
+    if git stash push -m "Auto-stash before update $(date '+%Y-%m-%d %H:%M:%S')"; then
+        STASHED_THIS_RUN=true
+        print_info "變更已暫存"
+    else
+        print_error "暫存變更失敗，更新已取消"
+        exit 1
+    fi
 fi
 
 # ───────────────────────────────────────────────────────────────────────────
@@ -173,7 +180,7 @@ if git pull origin $current_branch; then
     # ───────────────────────────────────────────────────────────────────────
     # 10. 還原暫存的變更
     # ───────────────────────────────────────────────────────────────────────
-    if git stash list | grep -q "Auto-stash before update"; then
+    if [ "${STASHED_THIS_RUN:-false}" = true ]; then
         echo ""
         print_step "還原之前暫存的變更..."
         if git stash pop; then

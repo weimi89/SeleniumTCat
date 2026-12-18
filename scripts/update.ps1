@@ -31,6 +31,7 @@ try {
 
     # 檢查是否有未提交的變更
     Write-Host "🔍 檢查工作目錄狀態..." -ForegroundColor Blue
+    $stashedThisRun = $false
     $gitStatus = git status --porcelain
     if ($gitStatus) {
         Write-Host "⚠️ 警告: 發現未提交的變更" -ForegroundColor Yellow
@@ -48,6 +49,12 @@ try {
         Write-Host "💾 儲存當前變更到暫存區..." -ForegroundColor Blue
         $stashMessage = "Auto-stash before update $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')"
         git stash push -m $stashMessage
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host "❌ 暫存變更失敗，更新已取消" -ForegroundColor Red
+            exit 1
+        }
+        # 只還原這次自己存的那一筆；清單裡可能留有過去更新沒還原成功的同名暫存，誤還原會造成衝突
+        $stashedThisRun = $true
         Write-Host "✅ 變更已暫存" -ForegroundColor Green
     }
 
@@ -126,14 +133,14 @@ try {
         }
 
         # 檢查是否有暫存的變更需要還原
-        $stashList = git stash list
-        if ($stashList -match "Auto-stash before update") {
+        if ($stashedThisRun) {
             Write-Host ""
             Write-Host "🔄 還原之前暫存的變更..." -ForegroundColor Blue
-            try {
-                git stash pop
+            # git 失敗不會拋例外，只能看結束碼
+            git stash pop
+            if ($LASTEXITCODE -eq 0) {
                 Write-Host "✅ 變更已還原" -ForegroundColor Green
-            } catch {
+            } else {
                 Write-Host "⚠️  變更還原時發生衝突，請手動處理" -ForegroundColor Yellow
                 Write-Host "💡 使用 'git stash list' 查看暫存清單" -ForegroundColor Yellow
             }
