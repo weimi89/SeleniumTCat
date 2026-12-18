@@ -78,6 +78,9 @@ class BaseScraper:
         self._shared_driver = shared_driver
         self._owns_browser = shared_driver is None
 
+        # close() 時瀏覽器已中斷就設為 True，多帳號管理器據此重建瀏覽器並重跑此帳號
+        self.browser_lost = False
+
         # 安全警告標記 - 用於跟蹤是否遇到密碼安全警告
         self.security_warning_encountered = False
 
@@ -743,6 +746,9 @@ class BaseScraper:
 
     def close(self):
         """關閉瀏覽器並清理臨時資源（共享模式下僅解除引用）"""
+        # 必須在解除引用或 quit() 之前判斷；之後就分不出流程中途瀏覽器是否已被終止
+        self.browser_lost = not self.is_browser_alive()
+
         if not self._owns_browser:
             # 共享模式：不關閉瀏覽器，僅解除引用
             safe_print("♻️ 共享瀏覽器模式，跳過關閉")
@@ -828,6 +834,10 @@ class BaseScraper:
         self.username = username
         self.password = password
         self.security_warning_encountered = False
+
+        # 剛建立的 scraper 尚未取用共享瀏覽器；不先帶入，下一行會把活著的瀏覽器誤判為已死而每個帳號都重建
+        if self.driver is None and self._shared_driver:
+            self.driver, self.wait = self._shared_driver
 
         if not self.is_browser_alive():
             self._rebuild_browser()

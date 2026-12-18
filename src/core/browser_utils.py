@@ -10,8 +10,7 @@ import os
 import time
 import tempfile
 import shutil
-import subprocess
-import signal
+import psutil
 from selenium import webdriver
 from selenium.webdriver.chrome.service import Service
 from selenium.webdriver.chrome.options import Options
@@ -30,111 +29,98 @@ from ..utils.windows_encoding_utils import safe_print
 _temp_user_data_dirs = []
 
 
+# 本工具啟動的 ChromeDriver 會繼承此環境變數，清理遺留程序時以此認定歸屬；只看名稱會把同台主機上別的服務常駐的
+# chromedriver 一併結束。ChromeDriver 啟動 Chrome 時會清掉環境變數，Chrome 與其 Helper 改由命令列的 selenium_chrome_ user-data-dir 認定
+OWNER_ENV_MARKER = "SELENIUM_PLATFORM_BROWSER"
+
+
+class BrowserDisconnectedError(Exception):
+    """
+    帳號流程結束時 ChromeDriver／Chrome 已中斷。
+
+    此時的「失敗」「無資料」或「只下載到一部分」都不可信，多帳號管理器收到後要重建瀏覽器並重跑該帳號。
+    """
+
+
+def _is_browser_process(proc):
+    """
+    ChromeDriver 或 Chrome／Chromium（含 Helper 子程序），只依程序名稱判斷。
+
+    不可比對整段命令列：名稱含 chrome 的一般程式（例如 chrome_worker.py）會被當成瀏覽器，
+    往上追父程序時越過它，把其他作業仍在用的 chromedriver 誤判為遺留而結束。
+    """
+    try:
+        name = proc.name().lower()
+    except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
+        return False
+    if name.endswith(".exe"):
+        name = name[:-4]
+    return name.startswith(("chromedriver", "chrome", "chromium", "google chrome"))
+
+
+def _is_leftover_from_dead_run(proc, current_user):
+    """
+    前次執行被中斷後遺留的本工具瀏覽器程序（帶 OWNER_ENV_MARKER 或本工具的 user-data-dir）：
+    往上找第一個非瀏覽器的父程序，已不存在或已被系統收養（pid 1、systemd、launchd）才算遺留。
+
+    父程序還活著代表是同台主機上另一個抓取作業（其他站台、另一支爬蟲）正在用的瀏覽器，絕不能動。
+    """
+    try:
+        if proc.username() != current_user:
+            return False
+        if not _is_browser_process(proc):
+            return False
+        owned = "selenium_chrome_" in " ".join(proc.cmdline())
+        if not owned:
+            try:
+                owned = OWNER_ENV_MARKER in proc.environ()
+            except (psutil.AccessDenied, OSError):
+                owned = False
+        if not owned:
+            return False
+        node = proc
+        for _ in range(16):
+            parent = node.parent()
+            if parent is None:
+                return True
+            if _is_browser_process(parent):
+                node = parent
+                continue
+            return parent.pid == 1 or parent.name().lower() in ("systemd", "launchd", "init")
+    except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
+        return False
+    return False
+
+
 def _cleanup_headless_chrome():
     """
-    清理 Selenium 相關的 Chrome 和 ChromeDriver 進程
+    結束本程式啟動的 Chrome／ChromeDriver，以及前次執行中斷後遺留的孤兒程序。
 
-    只清理帶有 --user-data-dir=.*selenium 參數的 Chrome 進程（由本工具啟動的），
-    避免誤殺使用者正常開啟的 Chrome 瀏覽器。同時清理 chromedriver 進程。
+    只認「本程序的子孫」與「已無父程序的遺留者」：同一台主機常有多個站台的抓取作業同時執行，
+    依名稱一律砍掉會讓別的作業的 ChromeDriver 消失，對方隨即出現 HTTPConnectionPool 連線被拒。
     """
-    is_windows = sys.platform == "win32"
-
     try:
-        if is_windows:
-            # Windows: 使用 WMIC 查找並終止 Selenium Chrome
-            # 查找帶有 selenium 臨時目錄的 chrome.exe
+        me = psutil.Process()
+        current_user = me.username()
+        targets = {p.pid: p for p in me.children(recursive=True) if _is_browser_process(p)}
+        for proc in psutil.process_iter():
+            if proc.pid not in targets and proc.pid != me.pid and _is_leftover_from_dead_run(proc, current_user):
+                targets[proc.pid] = proc
+
+        procs = list(targets.values())
+        for proc in procs:
             try:
-                result = subprocess.run(
-                    ['wmic', 'process', 'where',
-                     "name='chrome.exe' and commandline like '%selenium_chrome_%'",
-                     'get', 'processid'],
-                    capture_output=True, text=True, timeout=10
-                )
-                for line in result.stdout.strip().split('\n')[1:]:
-                    pid = line.strip()
-                    if pid and pid.isdigit():
-                        subprocess.run(['taskkill', '/F', '/PID', pid],
-                                       capture_output=True, timeout=5)
-            except Exception:
+                proc.terminate()
+            except (psutil.NoSuchProcess, psutil.AccessDenied):
                 pass
-
-            # 終止所有 chromedriver.exe
+        _, alive = psutil.wait_procs(procs, timeout=3)
+        for proc in alive:
             try:
-                subprocess.run(['taskkill', '/F', '/IM', 'chromedriver.exe'],
-                               capture_output=True, timeout=5)
-            except Exception:
+                proc.kill()
+            except (psutil.NoSuchProcess, psutil.AccessDenied):
                 pass
-        else:
-            # macOS/Linux: 使用 pgrep 和 pkill
-            # 查找並終止 Selenium 啟動的 Chrome 進程（匹配 selenium_chrome_ 臨時目錄）
-            selenium_pids = []
-            try:
-                result = subprocess.run(
-                    ['pgrep', '-f', 'selenium_chrome_'],
-                    capture_output=True, text=True, timeout=10
-                )
-                selenium_pids = [pid.strip() for pid in result.stdout.strip().split('\n') if pid.strip().isdigit()]
-
-                for pid in selenium_pids:
-                    try:
-                        os.kill(int(pid), signal.SIGTERM)
-                    except (ProcessLookupError, PermissionError):
-                        pass
-
-                # macOS 上等待 SIGTERM 生效，仍存在則 SIGKILL
-                if selenium_pids:
-                    time.sleep(1)
-                    for pid in selenium_pids:
-                        try:
-                            os.kill(int(pid), 0)  # 檢查進程是否仍存在
-                            os.kill(int(pid), signal.SIGKILL)
-                        except (ProcessLookupError, PermissionError, OSError):
-                            pass
-            except Exception:
-                pass
-
-            # 終止 chromedriver 進程
-            try:
-                subprocess.run(['pkill', '-f', 'chromedriver'],
-                               capture_output=True, timeout=5)
-            except Exception:
-                pass
-
-            # 清理可能殘留的 Chrome Helper 子進程（無 selenium_chrome_ 關鍵字但為孤兒進程）
-            # 只在有 Selenium Chrome 被清理時才執行，避免誤殺使用者正常的 Chrome
-            if selenium_pids:
-                try:
-                    # 找出所有 Chrome Helper 進程，檢查其父進程是否已不存在（孤兒進程）
-                    result = subprocess.run(
-                        ['pgrep', '-f', 'Google Chrome Helper'],
-                        capture_output=True, text=True, timeout=10
-                    )
-                    helper_pids = [pid.strip() for pid in result.stdout.strip().split('\n') if pid.strip().isdigit()]
-
-                    for pid in helper_pids:
-                        try:
-                            # 檢查父進程是否存在，若父進程已死則為孤兒
-                            ppid_result = subprocess.run(
-                                ['ps', '-o', 'ppid=', '-p', pid],
-                                capture_output=True, text=True, timeout=5
-                            )
-                            ppid = ppid_result.stdout.strip()
-                            if ppid and ppid.isdigit():
-                                try:
-                                    os.kill(int(ppid), 0)  # 檢查父進程是否存在
-                                except ProcessLookupError:
-                                    # 父進程已死，這是孤兒 Helper，終止它
-                                    os.kill(int(pid), signal.SIGKILL)
-                        except (ProcessLookupError, PermissionError, OSError, subprocess.TimeoutExpired):
-                            pass
-                except Exception:
-                    pass
-
-        # 給進程一點時間完全終止
-        time.sleep(0.5)
-
     except Exception as e:
-        # 清理失敗不應阻止主流程
+        # 清理失敗不應阻止主流程（新瀏覽器使用獨立的 user-data-dir，不會與殘留程序衝突）
         safe_print(f"⚠️ 進程清理時發生錯誤（可忽略）: {e}")
 
 
@@ -184,6 +170,9 @@ def init_chrome_browser(headless=False, download_dir=None, max_retries=3, retry_
     # 優先使用 WebDriver Manager 以確保版本相容性
     chromedriver_path = os.getenv("CHROMEDRIVER_PATH")
     all_errors = []  # 收集所有嘗試的錯誤
+
+    # 由本程序啟動的 ChromeDriver 會繼承此標記；清理遺留程序時據此判斷歸屬
+    os.environ[OWNER_ENV_MARKER] = "1"
 
     for attempt in range(1, max_retries + 1):
         driver = None
